@@ -1,5 +1,5 @@
 // /setup: monta o servidor completo do Synux (sem duplicar o que já existe) e salva a configuração.
-// Ordem das categorias: Anti-raid (no topo, para quem entra ver o aviso primeiro), Recepção, Atendimento, Equipe, Chat Geral, Mídia, Moderação, Canais de Voz.
+// Ordem das categorias: Anti-raid (no topo, para quem entra ver o aviso primeiro), Recepção, Atendimento, Equipe, Chat Geral, Mídia, Parcerias, Moderação, Canais de Voz.
 const { ChannelType, EmbedBuilder, PermissionsBitField, PermissionFlagsBits: P } = require('discord.js');
 const { getConfig, setConfig, OWNER_TAG } = require('./config');
 const { formPanelMessage } = require('./forms');
@@ -92,6 +92,7 @@ const RULES_MEDIA = '• Nada de conteúdo +18, gore ou ofensivo\n• Sem divulg
 /** Cargos que o Synux procura antes de criar (nomes comparados sem acento, emoji ou maiúscula). */
 const ROLE_NAMES = {
   member: ['Membro', 'Membros', 'Member', 'Members', 'Verificado', 'Verificados', 'Verified'],
+  partner: ['Parcerias', 'Parceria', 'Parceiros', 'Parceiro', 'Partner', 'Partners'],
   staff: ['Equipe', 'Staff', 'Moderador', 'Moderadores', 'Moderação', 'Mod', 'Mods'],
   warn1: ['1.adv', '1 adv', 'adv1', 'adv 1', 'Advertência 1', 'Warn 1'],
   warn2: ['2.adv', '2 adv', 'adv2', 'adv 2', 'Advertência 2', 'Warn 2'],
@@ -121,6 +122,7 @@ const CATALOG = [
   { key: 'media', name: 'mídia', about: 'Fotos e vídeos, com reações automáticas', category: 'Mídia' },
   { key: 'memes', name: 'memes', about: 'Memes, com reações automáticas', category: 'Mídia' },
   { key: 'clips', name: 'clipes', about: 'Clipes de jogo, com reações automáticas', category: 'Mídia' },
+  { key: 'partnerChannelId', name: 'parcerias', about: 'Divulgação de parceiros: membros leem, só o cargo Parcerias escreve', category: 'Parcerias' },
   { key: 'rankLogChannelId', name: 'ups-e-rebaixamentos', about: 'Anúncios do /upar e /rebaixar', category: 'Moderação' },
   { key: 'warnLogChannelId', name: 'advertências', about: 'Registro das advertências (cria 1.adv e 2.adv)', category: 'Moderação' },
   { key: 'banLogChannelId', name: 'banidos', about: 'Registro de banidos e expulsos', category: 'Moderação' },
@@ -207,6 +209,15 @@ async function runSetup(guild, { clean = false, only: chosen = null } = {}) {
     log.push('cargo @Equipe');
     return created.id;
   };
+  /** Cargo Parcerias: a equipe dá a quem divulga parceiros (o bot não dá sozinho). */
+  const partnerRoleOf = async () => {
+    const names = ROLE_NAMES.partner.map(norm);
+    const found = guild.roles.cache.get(old.partnerRoleId) || guild.roles.cache.find((r) => !r.managed && r.id !== guild.id && names.includes(norm(r.name)));
+    if (found) return found.id;
+    const created = await guild.roles.create({ name: 'Parcerias', color: 0x22d3ee, permissions: [], reason: 'Setup do Synux' });
+    log.push('cargo @Parcerias');
+    return created.id;
+  };
   // Escolhendo canais, só cria os cargos que eles usam; os outros ficam como já estavam na configuração.
   const PUBLIC = ['raidTrapChannelId', 'welcomeChannelId', 'goodbyeChannelId'];
   const STAFF_ONLY = ['ticketPanelChannelId', 'reviewChannelId', 'commandsChannelId'];
@@ -216,6 +227,7 @@ async function runSetup(guild, { clean = false, only: chosen = null } = {}) {
   const staffRole = usesStaff ? await staffRoleOf() : old.staffRoleId;
   const warn1 = want('warnLogChannelId') ? await grantedRole('warn1', { color: 0xf0b232 }, old.warn1RoleId) : old.warn1RoleId;
   const warn2 = want('warnLogChannelId') ? await grantedRole('warn2', { color: 0xe67e22 }, old.warn2RoleId) : old.warn2RoleId;
+  const partnerRole = want('partnerChannelId') ? await partnerRoleOf() : old.partnerRoleId;
   const levelRoleIds = { ...old.levelRoleIds };
   if (want('levelUpChannelId')) {
     for (const [i, l] of LEVEL_ROLES.entries()) levelRoleIds[l] = await grantedRole(`lvl${l}`, { color: LEVEL_COLORS[i] }, old.levelRoleIds[l]);
@@ -321,6 +333,11 @@ async function runSetup(guild, { clean = false, only: chosen = null } = {}) {
   const memes = await pick('memes', 'memes', T, membersTalk, mediaCat, { rateLimitPerUser: SLOWMODE, topic: 'Memes, figurinhas e zoeira. Rir é obrigatório.' });
   const clips = await pick('clips', 'clipes', T, membersTalk, mediaCat, { rateLimitPerUser: SLOWMODE, topic: 'Clipes de jogo, jogadas insanas e highlights.' });
 
+  // 5b. Parcerias: membros e equipe só leem; quem tem o cargo Parcerias divulga.
+  const partnerOw = [hidden, ow(memberRole, READ, [...NO_TALK, P.AddReactions]), ow(staffRole, READ, NO_TALK), ...(partnerRole ? [ow(partnerRole, TALK)] : [])];
+  const partnerCat = await category(['partnerChannelId'], 'Parcerias', CAT, partnerOw, null, { configuredId: parentOf(old.partnerChannelId) });
+  const partners = await pick('partnerChannelId', 'parcerias', T, partnerOw, partnerCat, { aliases: ['parceirias', 'parceiros', 'parceria'], configuredId: old.partnerChannelId, topic: 'Servidores parceiros. Só quem tem o cargo Parcerias divulga aqui.' });
+
   // 6. Moderação
   const modCat = await category(['rankLogChannelId', 'warnLogChannelId', 'banLogChannelId', 'pointsChannelId'], 'Moderação', CAT, modOw, null, { configuredId: parentOf(old.banLogChannelId) });
   const rankLog = await pick('rankLogChannelId', 'ups-e-rebaixamentos', T, modOw, modCat, { configuredId: old.rankLogChannelId });
@@ -352,8 +369,8 @@ async function runSetup(guild, { clean = false, only: chosen = null } = {}) {
   const raidCat = await category(['raidTrapChannelId'], 'Anti-raid', CAT, [], null, { aliases: ['ant-raid'], configuredId: parentOf(old.raidTrapChannelId) });
   const raidTrap = await pick('raidTrapChannelId', 'não-escreva-aqui', T, [], raidCat, { configuredId: old.raidTrapChannelId, topic: 'NÃO ESCREVA AQUI: quem mandar mensagem neste canal é expulso automaticamente.' });
 
-  const ours = [...new Set([raidCat, recep, atend, equipeCat, chatCat, lojaCat, mediaCat, modCat, voiceCat])].filter(Boolean);
-  const keep = new Set([lojaCh, vendasCh, levelUps, updates, botCmds, createCall, botVoice, welcome, form, goodbye, ticketPanel, review, commands, general, media, memes, clips, rankLog, warnLog, banLog, pointsLog, raidTrap, ...ours]);
+  const ours = [...new Set([raidCat, recep, atend, equipeCat, chatCat, lojaCat, mediaCat, partnerCat, modCat, voiceCat])].filter(Boolean);
+  const keep = new Set([partners, lojaCh, vendasCh, levelUps, updates, botCmds, createCall, botVoice, welcome, form, goodbye, ticketPanel, review, commands, general, media, memes, clips, rankLog, warnLog, banLog, pointsLog, raidTrap, ...ours]);
 
   // Modo atualizar: tira as calls antigas do setup (Resenha, Casal, Jogando).
   if (!clean && !only) {
@@ -417,6 +434,8 @@ async function runSetup(guild, { clean = false, only: chosen = null } = {}) {
     createCallChannelId: createCall,
     lojaChannelId: lojaCh,
     vendasChannelId: vendasCh,
+    partnerChannelId: partners,
+    partnerRoleId: partnerRole,
     levelRoleIds,
     autoReact,
   });

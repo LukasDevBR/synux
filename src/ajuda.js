@@ -154,6 +154,17 @@ const TOPICOS = [
     ],
   },
   {
+    id: 'parcerias', nome: 'Parcerias', quem: 'Administradores e parceiros', resumo: 'Canal para divulgar servidores parceiros',
+    oque: 'Um canal onde os membros veem os servidores parceiros e só quem tem o cargo Parcerias divulga.',
+    passos: (g, c) => [
+      `1. O \`/setup\` cria a categoria Parcerias com ${canal(g, c.partnerChannelId, 'parcerias')} e o cargo ${c.partnerRoleId && g.roles.cache.has(c.partnerRoleId) ? `<@&${c.partnerRoleId}>` : '**@Parcerias**'}.`,
+      '2. Dê o cargo Parcerias a quem vai divulgar (Configurações do servidor > Cargos).',
+      '3. Quem tem o cargo manda a divulgação no canal. Os membros e a equipe só leem.',
+      '',
+      'Quer só esse canal? `/setup modo: Escolher canais` e marque **parcerias**.',
+    ],
+  },
+  {
     id: 'comprar', nome: 'Loja: como comprar', quem: 'Todo mundo', resumo: 'Comprar com Pix', soLoja: true,
     oque: 'A loja vende produtos digitais por Pix. O bot confere o pagamento e entrega sozinho.',
     passos: (g, c) => [
