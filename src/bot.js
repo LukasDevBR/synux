@@ -28,6 +28,7 @@ const antiraid = require('./antiraid');
 const autoreact = require('./autoreact');
 const voicekeeper = require('./voicekeeper');
 const heartbeat = require('./heartbeat');
+const crashwatch = require('./crashwatch');
 const levels = require('./levels');
 const tempvoice = require('./tempvoice');
 const loja = require('./loja');
@@ -234,6 +235,7 @@ client.once(Events.ClientReady, async (c) => {
   voicekeeper.start(c);
   levels.start(c);
   heartbeat.start(c);
+  crashwatch.notify(c).catch(() => {});
   loja.iniciar(c);
   await tempvoice.sweep(c).catch((e) => console.warn('[calls] limpeza:', e.message));
 });

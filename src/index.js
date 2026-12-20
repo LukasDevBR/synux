@@ -11,6 +11,7 @@ for (const key of ['DISCORD_TOKEN']) {
 const { client } = require('./bot');
 const { startPanel } = require('./panel');
 
+require('./crashwatch').arm();
 process.on('unhandledRejection', (err) => console.error('[synux] Erro não tratado:', err));
 
 startPanel(client);
